@@ -27,7 +27,14 @@ WORKDIR /app
 # Install certificates for HTTPS/TLS communication
 RUN apk --no-cache add ca-certificates
 
+# Create a dedicated non-root user and group
+RUN addgroup -S -g 10001 appgroup && \
+    adduser -S -D -H -u 10001 -G appgroup appuser
+
 COPY --from=builder /app/auth-service .
+
+# Run application as non-root
+USER 10001:10001
 
 EXPOSE 8080
 
