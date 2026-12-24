@@ -1,0 +1,52 @@
+
+name: CloudCart CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-and-test:
+    name: Build and Test Go Services
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - auth-service
+          - product-service
+          - order-service
+          - notification-service
+
+    steps:
+      # Step 1: Checkout repository
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Step 2: Setup Go
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: services/${{ matrix.service }}/go.mod
+          cache: true
+          cache-dependency-path: services/${{ matrix.service }}/go.sum
+
+      # Step 3: Download dependencies
+      - name: Download dependencies
+        working-directory: services/${{ matrix.service }}
+        run: go mod download
+
+      # Step 4: Run tests
+      - name: Run tests
+        working-directory: services/${{ matrix.service }}
+        run: go test -v ./...
+
+      # Step 5: Build application
+      - name: Build application
+        working-directory: services/${{ matrix.service }}
+        run: go build ./...
