@@ -9,26 +9,93 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
+  changes:
+    name: Detect Changed Services
+    runs-on: ubuntu-latest
+
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.services }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Detect changed files
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            auth:
+              - 'services/auth-service/**'
+            product:
+              - 'services/product-service/**'
+            order:
+              - 'services/order-service/**'
+            notification:
+              - 'services/notification-service/**'
+            shared:
+              - 'shared/**'
+              - 'pkg/**'
+              - 'go.work'
+              - 'go.work.sum'
+              - 'Makefile'
+              - '.github/workflows/**'
+
+      - name: Generate service matrix
+        id: set-matrix
+        env:
+          AUTH: ${{ steps.filter.outputs.auth }}
+          PRODUCT: ${{ steps.filter.outputs.product }}
+          ORDER: ${{ steps.filter.outputs.order }}
+          NOTIFICATION: ${{ steps.filter.outputs.notification }}
+          SHARED: ${{ steps.filter.outputs.shared }}
+        run: |
+          if [ "$SHARED" = "true" ]; then
+            echo 'services=["auth-service","product-service","order-service","notification-service"]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          SERVICES='[]'
+
+          if [ "$AUTH" = "true" ]; then
+            SERVICES=$(echo "$SERVICES" | jq -c '. + ["auth-service"]')
+          fi
+
+          if [ "$PRODUCT" = "true" ]; then
+            SERVICES=$(echo "$SERVICES" | jq -c '. + ["product-service"]')
+          fi
+
+          if [ "$ORDER" = "true" ]; then
+            SERVICES=$(echo "$SERVICES" | jq -c '. + ["order-service"]')
+          fi
+
+          if [ "$NOTIFICATION" = "true" ]; then
+            SERVICES=$(echo "$SERVICES" | jq -c '. + ["notification-service"]')
+          fi
+
+          echo "services=$SERVICES" >> "$GITHUB_OUTPUT"
+
   build-and-test:
-    name: Build and Test Go Services
+    name: Build and Test ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.matrix != '[]'
+
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
-        service:
-          - auth-service
-          - product-service
-          - order-service
-          - notification-service
+        service: ${{ fromJSON(needs.changes.outputs.matrix) }}
 
     steps:
-      # Step 1: Checkout repository
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # Step 2: Setup Go
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
@@ -36,17 +103,14 @@ jobs:
           cache: true
           cache-dependency-path: services/${{ matrix.service }}/go.sum
 
-      # Step 3: Download dependencies
       - name: Download dependencies
         working-directory: services/${{ matrix.service }}
         run: go mod download
 
-      # Step 4: Run tests
       - name: Run tests
         working-directory: services/${{ matrix.service }}
         run: go test -v ./...
 
-      # Step 5: Build application
       - name: Build application
         working-directory: services/${{ matrix.service }}
         run: go build ./...
