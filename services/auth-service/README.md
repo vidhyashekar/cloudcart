@@ -2,7 +2,7 @@
 
 1. Purpose
 
-The Auth Service is responsible for:
+The Auth Service is responsible for below:
 
 - User registration
 - Password hashing
