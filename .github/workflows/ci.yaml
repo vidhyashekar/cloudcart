@@ -114,3 +114,10 @@ jobs:
       - name: Build application
         working-directory: services/${{ matrix.service }}
         run: go build ./...
+      
+      - name: Build Docker image
+        working-directory: services/${{ matrix.service }}
+        run: |
+          docker build \
+            -t cloudcart-${{ matrix.service }}:ci \
+            .
